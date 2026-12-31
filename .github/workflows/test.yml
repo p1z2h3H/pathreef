@@ -20,6 +20,10 @@ jobs:
       - run: python -m unittest -v
       - run: python -m pip install .
       - run: pathreef --version
+      - name: Smoke-test the composite action
+        uses: ./
+        with:
+          prefix: 'C:\sample project'
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10

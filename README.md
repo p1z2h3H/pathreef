@@ -58,6 +58,37 @@ trailing-space-or-dot 'test/fixtures/example.'
 
 Exit codes are **0** for no findings, **1** for warnings including unreadable directories and **2** for invalid arguments or an unavailable source. Set `--explain` for suggested fixes. The scanner never renames files.
 
+## Catch conflicts in a pull request
+
+Add the following to `.github/workflows/paths.yml`. The action inspects the local Git tree and fails when a warning is found. Only the checkout step needs read access. Use a runner with Git, Bash and Python 3.10+.
+
+```yaml
+name: Portable filenames
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: p1z2h3H/pathreef@v0.3.0
+        with:
+          target: portable
+```
+
+For [pre-commit](https://pre-commit.com/), add this repository to `.pre-commit-config.yaml`. The hook checks the whole index, so it can spot conflicts with unchanged files.
+
+```yaml
+repos:
+  - repo: https://github.com/p1z2h3H/pathreef
+    rev: v0.3.0
+    hooks:
+      - id: pathreef
+```
+
 ## How it works
 
 * The browser reads standard single-disk ZIP32 directories with ASCII or UTF-8-flagged names. It reports unsupported or oversized archives. For ZIP64, legacy encodings or paths containing line breaks use the Python CLI. The scanner keeps any top-level archive directory in the path length calculation. It checks names only, without validating archive contents or extraction safety.

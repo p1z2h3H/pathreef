@@ -42,6 +42,20 @@ pathreef project --ref HEAD --target windows --explain
 
 返回码 **0** 表示未发现问题，**1** 表示有警告或目录不可读，**2** 表示输入无效或无法读取来源。工具不会给文件改名。
 
+## 在代码合并前检查
+
+GitHub Actions 用户可在检出仓库后添加 `- uses: p1z2h3H/pathreef@v0.3.0`。默认检查本地 HEAD，发现冲突时任务返回失败。运行环境需有 Git、Bash 和 Python 3.10+。可参考[完整工作流示例](README.md#catch-conflicts-in-a-pull-request)。
+
+使用 pre-commit 时可在项目的 `.pre-commit-config.yaml` 引入下面的配置。检查范围是整个 Git 索引，因此新增文件与未修改文件之间的冲突也能被发现。
+
+```yaml
+repos:
+  - repo: https://github.com/p1z2h3H/pathreef
+    rev: v0.3.0
+    hooks:
+      - id: pathreef
+```
+
 ## 检测范围与限制
 
 - 浏览器支持普通单卷 ZIP32 中的 ASCII 或带 UTF-8 标记的文件名。ZIP64、旧编码或含换行符的路径建议使用 Python 版。计算长度时包含压缩包的顶层目录。本工具只检查名称，不能判断压缩包内容或解压操作是否安全。

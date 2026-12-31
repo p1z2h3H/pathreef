@@ -1,0 +1,7 @@
+- id: pathreef
+  name: Check cross-platform filenames in the Git index
+  entry: pathreef --index --explain
+  language: python
+  pass_filenames: false
+  always_run: true
+  minimum_pre_commit_version: "3.0.0"

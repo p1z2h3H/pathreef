@@ -1,0 +1,34 @@
+name: PathReef checkout check
+description: Check a Git revision for filename conflicts on case-insensitive filesystems
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  root:
+    description: Path to a checked-out Git repository
+    default: "."
+  ref:
+    description: Git tree, commit or tag available in the local clone
+    default: HEAD
+  target:
+    description: portable, windows or macos
+    default: portable
+  limit:
+    description: Windows path budget in UTF-16 units
+    default: "240"
+  prefix:
+    description: Optional checkout path to include in the Windows budget
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Inspect tracked filenames without reading file bodies
+      shell: bash
+      env:
+        REEF_ROOT: ${{ inputs.root }}
+        REEF_REV: ${{ inputs.ref }}
+        REEF_TARGET: ${{ inputs.target }}
+        REEF_LIMIT: ${{ inputs.limit }}
+        REEF_PREFIX: ${{ inputs.prefix }}
+      run: |
+        python -I "$GITHUB_ACTION_PATH/pathreef.py" --ref="$REEF_REV" --target="$REEF_TARGET" --limit="$REEF_LIMIT" --prefix="$REEF_PREFIX" --explain -- "$REEF_ROOT"
