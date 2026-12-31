@@ -1,0 +1,491 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const sample = [
+  "README.md",
+  "Readme.md",
+  "src/CON.ts",
+  "docs/intro:setup.md",
+  "data/Report.csv",
+  "Data/export.csv",
+  "icons/café.svg",
+  "icons/cafe\u0301.svg",
+  "test/fixtures/example.",
+  "src/main.ts",
+];
+const zh = {
+  heading: "克隆之前，先查路径。",
+  sub: "检查可能导致 Windows 和 macOS 检出失败的文件名。",
+  cli: "命令行指南",
+  source: "路径来源",
+  example: "载入示例",
+  paste: "粘贴路径",
+  folder: "选文件夹",
+  public: "公开 GitHub 仓库",
+  scan: "扫描",
+  request:
+    "点击扫描后只向 api.github.com 请求目录树。无需登录，不获取文件内容。",
+  clear: "清空",
+  target: "目标文件系统",
+  both: "Windows + macOS",
+  limit: "路径上限",
+  root: "检出目录（可选）",
+  private: "本地只检查路径，不读取文件内容。",
+  report: "扫描结果",
+  copy: "复制报告",
+  paths: "路径",
+  collisions: "同名冲突",
+  hazards: "其他风险",
+  more: "显示更多",
+  note: "结果为保守估计，实际行为取决于文件系统配置。",
+  rules: "检测规则 ↗",
+  install: "使用 Python 3.10+ 和 Git 安装。",
+  before: "在检出前检查 Git 仓库。",
+  staged: "检查 Git 索引中的文件名。",
+  full: "查看完整说明 ↗",
+};
+const phrases = {
+  demo: ["Example · Editable", "可编辑示例"],
+  edit: ["One path per line, separated by /", "每行一条路径，目录用 / 分隔"],
+  issues: ["Findings", "问题列表"],
+  all: ["All types", "全部类型"],
+  none: ["No issues found in these paths.", "这些路径未发现问题。"],
+  empty: [
+    "Paste paths or choose a folder to start.",
+    "粘贴路径或选择文件夹开始检查。",
+  ],
+  copied: ["Markdown report copied", "已复制 Markdown 报告"],
+  downloaded: [
+    "Clipboard unavailable. Saved a Markdown file.",
+    "无法访问剪贴板，已下载 Markdown 文件。",
+  ],
+  large: [
+    "Too many or very long paths. Use the CLI for this tree.",
+    "路径数量或长度超限，请改用命令行。",
+  ],
+  multiline: [
+    "A filename contains a line break. Use pathreef --ref HEAD.",
+    "文件名含换行符，请使用 pathreef --ref HEAD。",
+  ],
+  network: [
+    "Cannot reach GitHub. Try a local path list.",
+    "无法连接 GitHub，请尝试本地路径列表。",
+  ],
+  missing: [
+    "Public repository not found. Check the name and default branch.",
+    "找不到公开仓库，请检查名称和默认分支。",
+  ],
+  rate: [
+    "GitHub API limit or access restriction. Use the folder picker or CLI.",
+    "GitHub API 限流或访问受限，请改用文件夹或命令行。",
+  ],
+  badRepo: [
+    "Enter owner/repo or its full github.com URL.",
+    "请输入 owner/repo 或完整的 github.com 仓库地址。",
+  ],
+  truncated: [
+    "GitHub returned an incomplete tree. Use the CLI to scan it fully.",
+    "GitHub 返回的目录树不完整，请使用命令行进行完整扫描。",
+  ],
+  encoding: [
+    "Some paths could not be decoded. Use the CLI.",
+    "部分路径无法解码，请使用命令行。",
+  ],
+  loading: ["Fetching…", "查询中…"],
+  badLimit: [
+    "Enter a path limit between 1 and 32767.",
+    "路径上限应介于 1 到 32767。",
+  ],
+  waiting: [
+    "Enter a public repository to check its default branch.",
+    "输入公开仓库以检查默认分支。",
+  ],
+  toggle: ["Select an issue to see a fix.", "选择一个问题查看建议。"],
+};
+const kinds = {
+  collision: [
+    "Name collision",
+    "同名冲突",
+    "Rename one path beyond a case-only or Unicode normalization change.",
+    "更改其中一个名称，避免仅修改大小写或 Unicode 组合形式。",
+  ],
+  device: [
+    "Reserved device name",
+    "保留设备名",
+    "Add a prefix such as file- before the reserved name. Changing the extension alone is insufficient.",
+    "在保留名称前加上 file- 等前缀。只改扩展名仍有风险。",
+  ],
+  "invalid-character": [
+    "Invalid character",
+    "非法字符",
+    "Replace Windows punctuation or control characters with a dash.",
+    "把 Windows 不支持的标点或控制字符换成短横线。",
+  ],
+  "trailing-space-or-dot": [
+    "Trailing dot or space",
+    "末尾有点或空格",
+    "Remove dots and spaces at the end of the component.",
+    "去掉文件名末尾的点或空格。",
+  ],
+  "long-component": [
+    "Long filename",
+    "文件名过长",
+    "Shorten this single component to 255 UTF-16 units or fewer.",
+    "将单个名称缩到 255 个 UTF-16 单元以内。",
+  ],
+  "long-path": [
+    "Path over limit",
+    "路径超限",
+    "Choose a shorter checkout root or shorten parent folders.",
+    "使用更短的检出目录，或缩短上级目录名称。",
+  ],
+  "unsafe-path": [
+    "Invalid relative path",
+    "相对路径无效",
+    "List only repository-relative paths using forward slashes.",
+    "只输入仓库相对路径，用正斜线分隔。",
+  ],
+};
+let lang = 0,
+  issues = [],
+  names = [],
+  shown = 40,
+  source = "demo",
+  mode = "paste",
+  error = "";
+let timer, debounce, active;
+const txt = (key) => phrases[key][lang];
+const labels = [...document.querySelectorAll("[data-t]")].map((node) => [
+  node,
+  node.textContent,
+]);
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => ($("toast").hidden = true), 4100);
+}
+function language() {
+  document.documentElement.lang = lang ? "zh-CN" : "en";
+  $("lang").textContent = lang ? "English" : "中文";
+  for (const [node, en] of labels)
+    node.textContent = lang ? zh[node.dataset.t] : en;
+  $("guide").ariaLabel = lang ? zh.cli : "CLI guide";
+  $("download").title = $("download").ariaLabel = lang
+    ? "下载 JSON"
+    : "Download JSON";
+  $("paths").ariaLabel = lang ? "仓库相对路径" : "Repository paths";
+  $("prefix").ariaLabel = lang ? zh.root : "Checkout folder";
+  $("filter").ariaLabel = lang ? "筛选" : "Filter issues";
+  if (active) $("fetch").textContent = txt("loading");
+  scan();
+}
+function switchMode(next) {
+  if (active) active.abort();
+  active = undefined;
+  $("fetch").disabled = false;
+  $("fetch").textContent = lang ? zh.scan : "Scan";
+  mode = next;
+  error = "";
+  $("repoForm").hidden = next !== "git";
+  $("local").hidden = next === "git";
+  for (const key of ["paste", "git"])
+    $(key).setAttribute("aria-pressed", String(key === next));
+  scan();
+}
+function load(paths, origin) {
+  if (paths.some((p) => /[\r\n]/.test(p))) throw Error("multiline");
+  if (excessive(paths)) throw Error("large");
+  source = origin;
+  $("paths").value = paths.join("\n");
+  $("paths").scrollTop = 0;
+  $("paths").scrollLeft = 0;
+  switchMode("paste");
+}
+function excessive(paths) {
+  let length = 0,
+    parts = 0;
+  if (paths.length > 50001) return true;
+  for (const p of paths) {
+    length += p.length + 1;
+    parts += p.split("/").length;
+    if (p.length > 4096 || length > 3000001 || parts > 500000) return true;
+  }
+  return paths.filter(Boolean).length > 50000;
+}
+function scan() {
+  clearTimeout(debounce);
+  const all = $("paths").value.split("\n");
+  const tooLarge = excessive(all);
+  const limit = $("limit").valueAsNumber;
+  const target = $("target").value;
+  const mac = target === "macos";
+  $("limit").disabled = $("prefix").disabled = mac;
+  $("advanced").setAttribute("aria-disabled", String(mac));
+  $("origin").textContent =
+    source === "demo" || source === "edit" ? txt(source) : source;
+  $("numbers").textContent = Array.from(
+    { length: Math.min(50001, all.length) },
+    (_, i) => i + 1,
+  ).join("\n");
+  $("numbers").scrollTop = $("paths").scrollTop;
+  const reason =
+    mode === "git"
+      ? active
+        ? "loading"
+        : error || "waiting"
+      : tooLarge
+        ? "large"
+        : !mac && (!Number.isInteger(limit) || limit < 1 || limit > 32767)
+          ? "badLimit"
+          : "";
+  names = reason ? [] : all.filter(Boolean);
+  issues = PathReef.inspect(names, {
+    target,
+    limit,
+    prefix: $("prefix").value,
+  });
+  const count = issues.filter((i) => i.kind === "collision").length;
+  for (const [id, value] of [
+    ["total", names.length],
+    ["collision", count],
+    ["other", issues.length - count],
+  ]) {
+    $(id).textContent = value.toLocaleString("en-US");
+    $(id).classList.toggle("ok", value === 0);
+  }
+  $("copy").disabled = $("download").disabled = !names.length;
+  $("summary").textContent = txt("issues") + " · " + issues.length;
+  const filter = $("filter");
+  const prev = filter.value;
+  filter.replaceChildren(new Option(txt("all"), "all"));
+  for (const key of new Set(issues.map((i) => i.kind)))
+    filter.add(new Option(kinds[key][lang], key));
+  if ([...filter.options].some((o) => o.value === prev)) filter.value = prev;
+  filter.disabled = !issues.length;
+  shown = 40;
+  renderRows(reason);
+}
+function elem(tag, text, cls) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+function label(i) {
+  const show = (path) => path.replace(/ +$/u, (end) => "␠".repeat(end.length));
+  return (
+    show(i.path) +
+    (i.other ? "  ↔  " + show(i.other) : "") +
+    (i.units ? "  ·  " + i.units + " / " + i.limit : "")
+  );
+}
+function renderRows(reason) {
+  const rows = $("rows");
+  rows.replaceChildren();
+  const type = $("filter").value;
+  const selected = issues.filter((i) => type === "all" || i.kind === type);
+  $("more").parentElement.hidden = selected.length <= shown;
+  if (!selected.length) {
+    const msg = elem(
+      "div",
+      txt(reason || (names.length ? "none" : "empty")),
+      "empty",
+    );
+    if (names.length && !reason) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.innerHTML = '<use href="#i-check"/>';
+      msg.prepend(svg);
+    }
+    rows.append(msg);
+    return;
+  }
+  for (const issue of selected.slice(0, shown)) {
+    const row = document.createElement("article");
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    row.setAttribute("aria-expanded", "false");
+    const isPair = issue.kind === "collision";
+    const info = elem("div", "");
+    const hint = elem("p", kinds[issue.kind][lang + 2]);
+    if (
+      isPair &&
+      issue.path.normalize("NFC") === issue.other.normalize("NFC")
+    ) {
+      const codes = (path) =>
+        Array.from(
+          path.split("/").pop(),
+          (char) =>
+            "U+" +
+            char.codePointAt(0).toString(16).padStart(4, "0").toUpperCase(),
+        ).join(" ");
+      hint.append(
+        elem("br", ""),
+        elem("code", codes(issue.path) + " ↔ " + codes(issue.other)),
+      );
+    }
+    hint.hidden = true;
+    info.append(
+      elem("b", kinds[issue.kind][lang]),
+      elem("code", label(issue)),
+      hint,
+    );
+    row.append(
+      elem("span", isPair ? "⇄" : "!", isPair ? "kind" : "kind alt"),
+      info,
+      elem("span", "›", "arrow"),
+    );
+    row.onclick = () => {
+      hint.hidden = !hint.hidden;
+      row.setAttribute("aria-expanded", String(!hint.hidden));
+      const offset = names.findIndex(
+        (n) => n === issue.path || n.startsWith(issue.path + "/"),
+      );
+      if (offset >= 0) {
+        const lines = $("paths").value.split("\n");
+        const index = lines.indexOf(names[offset]);
+        $("paths").scrollTop = Math.max(0, index * 23 - 60);
+      }
+    };
+    row.onkeydown = (event) => {
+      if (["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        row.click();
+      }
+    };
+    rows.append(row);
+  }
+}
+function save(text, extension) {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "text/plain;charset=utf-8" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "pathreef." + extension;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$("paths").onscroll = () => ($("numbers").scrollTop = $("paths").scrollTop);
+$("paths").oninput = () => {
+  source = "edit";
+  clearTimeout(debounce);
+  $("copy").disabled = $("download").disabled = true;
+  debounce = setTimeout(scan, 110);
+};
+$("target").onchange = $("prefix").oninput = $("limit").oninput = scan;
+$("paste").onclick = () => {
+  switchMode("paste");
+  $("paths").focus();
+};
+$("git").onclick = () => {
+  switchMode("git");
+  $("repo").focus();
+};
+$("folder").onclick = () => {
+  if (!("webkitdirectory" in $("files"))) {
+    toast(txt("edit"));
+    return;
+  }
+  $("files").click();
+};
+$("files").onchange = (event) => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  if (!files.length) return;
+  const paths = files
+    .map((f) => f.webkitRelativePath.split("/").slice(1).join("/"))
+    .filter((path) => path && !path.split("/").includes(".git"));
+  try {
+    load(paths, files[0].webkitRelativePath.split("/")[0]);
+  } catch (e) {
+    toast(txt(e.message));
+  }
+};
+$("fetch").onclick = async () => {
+  if (active) return;
+  const controller = new AbortController();
+  active = controller;
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  $("fetch").disabled = true;
+  $("fetch").textContent = txt("loading");
+  scan();
+  try {
+    const { paths, pair, sha } = await PathReef.fetchTree(
+      $("repo").value,
+      controller.signal,
+    );
+    if (controller === active) load(paths, pair + " @ " + sha.slice(0, 7));
+  } catch (e) {
+    if (controller === active) {
+      active = undefined;
+      error = Object.hasOwn(phrases, e.message) ? e.message : "network";
+      $("fetch").disabled = false;
+      $("fetch").textContent = lang ? zh.scan : "Scan";
+      scan();
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+$("repo").onkeydown = (e) => {
+  if (e.key === "Enter") $("fetch").click();
+};
+$("lang").onclick = () => {
+  lang = 1 - lang;
+  language();
+};
+$("guide").onclick = () => $("instructions").showModal();
+$("close").onclick = () => $("instructions").close();
+$("clear").onclick = () => {
+  load([], "edit");
+  $("paths").focus();
+};
+$("demo").onclick = () => {
+  $("target").value = "portable";
+  $("limit").value = "240";
+  $("prefix").value = "";
+  $("filter").value = "all";
+  load(sample, "demo");
+};
+$("filter").onchange = () => {
+  shown = 40;
+  renderRows();
+};
+$("more").onclick = () => {
+  shown += 40;
+  renderRows();
+};
+$("download").onclick = () =>
+  save(JSON.stringify(issues, null, 2) + "\n", "json");
+$("copy").onclick = async () => {
+  const report = [
+    "## PathReef · " + $("target").value,
+    "",
+    names.length +
+      " " +
+      (lang ? zh.paths : "paths") +
+      " · " +
+      issues.length +
+      " " +
+      txt("issues"),
+    "",
+  ];
+  for (const issue of issues)
+    report.push(
+      "    " + issue.kind + " " + label(issue),
+      "",
+      kinds[issue.kind][lang + 2],
+      "",
+    );
+  const md = report.join("\n");
+  try {
+    await navigator.clipboard.writeText(md);
+    toast(txt("copied"));
+  } catch {
+    save(md, "md");
+    toast(txt("downloaded"));
+  }
+};
+lang = new URLSearchParams(location.search).get("lang") === "zh" ? 1 : 0;
+load(sample, "demo");
+language();

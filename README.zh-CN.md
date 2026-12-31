@@ -1,0 +1,51 @@
+# PathReef
+
+在检出前查出 Windows 或 macOS 上可能冲突的文件名。即使 `git clone` 已下载对象却无法检出，也能直接检查 Git 树。
+
+[在线试用](https://p1z2h3h.github.io/pathreef/?lang=zh) · [English](README.md) · [下载版本](https://github.com/p1z2h3H/pathreef/releases/latest)
+
+[![PathReef 示例界面](assets/preview.png)](https://p1z2h3h.github.io/pathreef/?lang=zh)
+
+## 先体验
+
+网页支持粘贴相对路径、选取本地文件夹和查询公开 GitHub 仓库。展开问题即可查看修复建议。看起来相同的 Unicode 名称会显示码位差异。
+
+## 安装和使用
+
+需要 Python 3.10 及以上版本。命令行只依赖标准库，Git 模式另需 Git。
+
+```sh
+python -m pip install git+https://github.com/p1z2h3H/pathreef.git
+pathreef --demo --explain
+```
+
+也可以直接下载 [pathreef.py](https://github.com/p1z2h3H/pathreef/releases/latest/download/pathreef.py)，运行 `python pathreef.py --demo`。示例故意包含 6 个问题，返回码为 1。
+
+如果已知某个仓库可能无法在 Windows 检出，可以先跳过检出。将下方的 `<url>` 换成仓库地址。
+
+```sh
+git clone --no-checkout --filter=blob:none <url> project
+pathreef project --ref HEAD --target windows --explain
+```
+
+| 使用场景 | 命令 |
+| --- | --- |
+| 读取某个提交、标签或裸仓库 | `pathreef ./project --ref HEAD` |
+| 提交前检查整个 Git 索引 | `pathreef --index` |
+| 检查本地目录，包括未跟踪和已忽略文件 | `pathreef ./folder` |
+| 检查包含换行符的文件名 | `git ls-files -z \| pathreef --stdin -z` |
+| 计算目标路径长度 | `pathreef --ref HEAD --prefix 'C:\work\project' --limit 240` |
+| 输出结构化报告 | `pathreef --ref HEAD --json` |
+| 输出适合贴在 Issue 中的报告 | `pathreef --ref HEAD --markdown > paths.md` |
+
+返回码 **0** 表示未发现问题，**1** 表示有警告或目录不可读，**2** 表示输入无效或无法读取来源。工具不会给文件改名。
+
+## 检测范围与限制
+
+- 默认的 `portable` 会检查大小写和 Unicode 规范化冲突、Windows 保留设备名、非法字符、尾部空格或点、超过 255 个 UTF-16 单元的单个名称，以及超过预算的完整路径。默认 240 是预警值，具体上限取决于文件系统和软件配置。
+- `--target windows` 不合并仅 NFC 写法不同的名称。`--target macos` 只检查大小写和 Unicode 规范化冲突等通用问题。浏览器的 Unicode 大小写折叠是近似实现，特殊文字或非 UTF-8 文件名建议使用 Python 版。
+- Git 模式读取整个仓库的名字，包含隐含的父目录，不会递归扫描子模块。目录模式跳过 `.git`，不跟随指向目录的符号链接。浏览器文件夹选择器可能看不到空目录。
+- 粘贴路径或选择文件夹时，检查在浏览器本地完成。只有点击 GitHub 查询才会向 `api.github.com` 发送公开仓库名。遇到限流、目录树过大或需要检查私有仓库时，请使用命令行。报告中有路径，分享前请检查。
+- 克隆后可直接打开 `docs/index.html` 离线使用本地功能。开发验证可运行 `python -m unittest -v` 和 `node --test tests/*.test.mjs`。
+
+[MIT 许可证](LICENSE) · 同作者的 [PromptParcel](https://github.com/p1z2h3H/promptparcel) 可以把源码打包成适合大模型输入的 Markdown。

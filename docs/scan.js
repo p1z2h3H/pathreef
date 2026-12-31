@@ -1,0 +1,96 @@
+/* Standalone, dependency-free path checks. Input is repository-relative, using /. */
+(function (global) {
+  "use strict";
+  const device =
+    /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i;
+  const invalid = /[\x00-\x1f<>:"/\\|?*]/;
+  const folded = (s) =>
+    s.toLowerCase().replaceAll("ß", "ss").replaceAll("ς", "σ");
+  const strip = (s) => s.replace(/[ .]+$/u, "");
+  function normalized(name, target) {
+    const key = folded(target === "macos" ? name : strip(name));
+    return target === "windows" ? key : key.normalize("NFC");
+  }
+  function inspect(
+    paths,
+    { target = "portable", limit = 240, prefix = "" } = {},
+  ) {
+    const prefixLength = prefix ? prefix.replace(/[/\\]+$/u, "").length + 1 : 0;
+    const windows = target !== "macos";
+    const seen = new Set(),
+      siblings = new Map(),
+      issues = [];
+    const report = (kind, path, extra = {}) =>
+      issues.push({ kind, path, ...extra });
+    for (const raw of [...new Set(paths)].sort()) {
+      const parts = raw.split("/");
+      if (
+        parts.some((p) => !p || p === "." || p === "..") ||
+        raw.includes("\0")
+      ) {
+        report("unsafe-path", raw);
+        continue;
+      }
+      let parent = "";
+      for (const name of parts) {
+        const path = parent + name;
+        if (!seen.has(path)) {
+          seen.add(path);
+          const key = parent + normalized(name, target);
+          if (siblings.has(key))
+            report("collision", path, { other: siblings.get(key) });
+          else siblings.set(key, path);
+          if (windows) {
+            if (device.test(name)) report("device", path);
+            if (invalid.test(name)) report("invalid-character", path);
+            if (strip(name) !== name) report("trailing-space-or-dot", path);
+            if (name.length > 255)
+              report("long-component", path, {
+                units: name.length,
+                limit: 255,
+              });
+            const units = path.length + prefixLength;
+            if (units > limit) report("long-path", path, { units, limit });
+          }
+        }
+        parent = path + "/";
+      }
+    }
+    return issues;
+  }
+  function parseRepo(input) {
+    const pair = input
+      .trim()
+      .replace(/^https:\/\/github\.com\//i, "")
+      .replace(/\/$/, "")
+      .replace(/\.git$/, "");
+    if (
+      !/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(pair) ||
+      [".", ".."].includes(pair.split("/")[1])
+    )
+      throw Error("badRepo");
+    return pair;
+  }
+  async function fetchTree(repo, signal) {
+    const pair = parseRepo(repo);
+    const response = await fetch(
+      "https://api.github.com/repos/" + pair + "/git/trees/HEAD?recursive=1",
+      {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal,
+        headers: { Accept: "application/vnd.github+json" },
+      },
+    );
+    if ([403, 429].includes(response.status)) throw Error("rate");
+    if (response.status === 404) throw Error("missing");
+    if (!response.ok) throw Error("network");
+    const data = await response.json();
+    if (data.truncated || !Array.isArray(data.tree)) throw Error("truncated");
+    const paths = data.tree.filter((e) => e.type !== "tree").map((e) => e.path);
+    if (paths.some((p) => typeof p !== "string" || p.includes("\ufffd")))
+      throw Error("encoding");
+    return { paths, pair, sha: data.sha };
+  }
+  global.PathReef = { inspect, parseRepo, fetchTree };
+})(globalThis);

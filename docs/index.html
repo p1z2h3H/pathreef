@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Check Git paths for Windows and macOS checkout problems. See case collisions, reserved names and path limits before cloning."
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; img-src 'self' data:; form-action 'none'; base-uri 'none'"
+    />
+    <title>PathReef · Git checkout inspector</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="scan.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="13" height="13" rx="2" />
+          <path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1" />
+        </symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24">
+          <path d="m4 6 6 6-6 6m9 0h7" />
+        </symbol>
+        <symbol id="i-download" viewBox="0 0 24 24">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+        </symbol>
+        <symbol id="i-star" viewBox="0 0 24 24">
+          <path d="m12 2 3 6.4 7 1-5 5 .9 7L12 18l-6 3.4 1-7-5-5 7-1z" />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="m12 2 9 4v6c-1 5-4 8-9 10-5-2-8-5-9-10V6zM8 12l3 3 5-6" />
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <path d="m4 12 5 5L20 6" />
+        </symbol>
+        <symbol id="i-reset" viewBox="0 0 24 24">
+          <path d="M3 4v6h6M4 9a8.5 8.5 0 1 1 .2 7" />
+        </symbol>
+        <symbol id="i-list" viewBox="0 0 24 24">
+          <path d="M4 6h.2M4 12h.2M4 18h.2M9 6h11M9 12h11M9 18h11" />
+        </symbol>
+        <symbol id="i-git" viewBox="0 0 24 24">
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="6" r="3" />
+          <path d="M6 3v12M18 9c0 6-12 2-12 6" />
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path
+            d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="./"
+          ><img src="icon.svg" alt="" width="34" height="34" />PathReef</a
+        >
+        <button id="lang">中文</button>
+        <button id="guide">
+          <svg><use href="#i-terminal" /></svg
+          ><span data-t="cli">CLI guide</span>
+        </button>
+        <a
+          class="github"
+          href="https://github.com/p1z2h3H/pathreef"
+          target="_blank"
+          rel="noopener"
+          ><svg><use href="#i-star" /></svg>GitHub</a
+        >
+      </nav>
+      <div class="hero wrap">
+        <div>
+          <h1 data-t="heading">Check before you clone.</h1>
+          <p data-t="sub">
+            Find filenames that break checkout on Windows and macOS.
+          </p>
+        </div>
+        <img src="coast.svg" alt="" class="coast" />
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="source">
+        <div class="bar">
+          <h2 data-t="source">Source</h2>
+          <button class="flat" id="demo">
+            <svg><use href="#i-reset" /></svg
+            ><span data-t="example">Load example</span>
+          </button>
+        </div>
+        <div class="tabs">
+          <button id="paste" aria-pressed="true">
+            <svg><use href="#i-list" /></svg
+            ><span data-t="paste">Path list</span>
+          </button>
+          <button id="git" aria-pressed="false">
+            <svg><use href="#i-git" /></svg>GitHub
+          </button>
+          <button id="folder">
+            <svg><use href="#i-folder" /></svg
+            ><span data-t="folder">Folder</span>
+          </button>
+          <input type="file" hidden multiple webkitdirectory id="files" />
+        </div>
+        <div id="repoForm" hidden>
+          <label for="repo" data-t="public">Public GitHub repository</label>
+          <div class="line">
+            <input
+              type="text"
+              id="repo"
+              spellcheck="false"
+              placeholder="owner/repo"
+            /><button id="fetch" class="primary" data-t="scan">Scan</button>
+          </div>
+          <p data-t="request">
+            Fetches paths from api.github.com on demand. No login or file
+            contents.
+          </p>
+        </div>
+        <div id="local">
+          <div class="editor">
+            <pre id="numbers" aria-hidden="true"></pre>
+            <textarea
+              id="paths"
+              aria-label="Repository paths"
+              wrap="off"
+              autocapitalize="none"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="src/index.ts&#10;src/Index.ts"
+            ></textarea>
+          </div>
+          <div class="meta">
+            <span id="origin"></span
+            ><button id="clear" data-t="clear">Clear</button>
+          </div>
+        </div>
+        <div class="options">
+          <label
+            ><span data-t="target">Target filesystem</span>
+            <select id="target">
+              <option value="portable" data-t="both">Windows + macOS</option>
+              <option value="windows">Windows</option>
+              <option value="macos">macOS</option>
+            </select>
+          </label>
+          <label
+            ><span data-t="limit">Path limit</span
+            ><input type="number" id="limit" value="240" min="1" max="32767"
+          /></label>
+        </div>
+        <details id="advanced">
+          <summary data-t="root">Checkout folder (optional)</summary>
+          <input
+            id="prefix"
+            type="text"
+            aria-label="Checkout folder"
+            placeholder="C:\Users\me\projects\demo"
+          />
+        </details>
+        <p class="privacy">
+          <svg><use href="#i-shield" /></svg
+          ><span data-t="private"
+            >Local checks only. No file contents are read.</span
+          >
+        </p>
+      </section>
+      <section class="report">
+        <div class="bar">
+          <h2 data-t="report">Scan results</h2>
+          <div class="action">
+            <button id="copy" class="flat">
+              <svg><use href="#i-copy" /></svg
+              ><span data-t="copy">Copy report</span>
+            </button>
+            <button
+              id="download"
+              class="square"
+              title="Download JSON"
+              aria-label="Download JSON"
+            >
+              <svg><use href="#i-download" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="stats" aria-live="polite">
+          <div>
+            <strong id="total">0</strong><span data-t="paths">Paths</span>
+          </div>
+          <div>
+            <strong id="collision">0</strong
+            ><span data-t="collisions">Collisions</span>
+          </div>
+          <div>
+            <strong id="other">0</strong
+            ><span data-t="hazards">Other risks</span>
+          </div>
+        </div>
+        <div class="filter">
+          <b id="summary"></b
+          ><select id="filter" aria-label="Filter issues"></select>
+        </div>
+        <div id="rows"></div>
+        <div class="pager" hidden>
+          <button id="more" data-t="more">Show more</button>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span data-t="note"
+        >A conservative preflight check. Filesystem settings vary.</span
+      ><a href="https://github.com/p1z2h3H/pathreef#how-it-works" data-t="rules"
+        >Detection rules ↗</a
+      >
+    </footer>
+    <dialog id="instructions">
+      <div class="bar">
+        <h2 data-t="cli">CLI guide</h2>
+        <button class="square" id="close" aria-label="Close">×</button>
+      </div>
+      <p data-t="install">Install from GitHub with Python 3.10+ and Git.</p>
+      <pre>
+python -m pip install git+https://github.com/p1z2h3H/pathreef.git</pre>
+      <p data-t="before">
+        Inspect a repository without writing its files to disk.
+      </p>
+      <pre>
+git clone --no-checkout &lt;url&gt; project
+pathreef project --ref HEAD --explain</pre>
+      <p data-t="staged">Check the names in the Git index.</p>
+      <pre>pathreef --index --target windows</pre>
+      <a href="https://github.com/p1z2h3H/pathreef#quick-start" data-t="full"
+        >Full documentation ↗</a
+      >
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript
+      >Please enable JavaScript for local checks or use the PathReef
+      CLI.</noscript
+    >
+  </body>
+</html>
