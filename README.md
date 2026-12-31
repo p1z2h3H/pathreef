@@ -15,6 +15,8 @@ Git stores names that some filesystems cannot represent. A Linux teammate can co
 
 ## Quick start
 
+[Git clone succeeded, but checkout failed on Windows?](https://p1z2h3h.github.io/pathreef/checkout-failed/) Switch platforms, compare proposed filenames and inspect a tree without checking out files.
+
 **No Git installation?** On GitHub choose **Code → Download ZIP**. In the [checker](https://p1z2h3h.github.io/pathreef/) choose **ZIP** and select the archive. PathReef reads names locally from the central directory. This works even if Windows refuses to extract the archive or the GitHub API rate limit has been reached.
 
 With [uv](https://docs.astral.sh/uv/) and Git, try a real repository in two commands. Replace `<url>` with a Git URL.

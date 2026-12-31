@@ -96,9 +96,22 @@ def check(page):
     assert not errors, errors
 
 
+def check_guide(page):
+    for filename in ("index.html", "zh.html"):
+        page.goto((BASE / "docs/checkout-failed" / filename).as_uri())
+        for target, count in (("portable", 5), ("windows", 4), ("macos", 2)):
+            page.select_option("#os", target)
+            assert page.locator("#total").inner_text().startswith(f"{count} ")
+        page.locator("[data-version=fixed]").press("Enter")
+        expect(page.locator(".issue")).to_have_count(0)
+        expect(page.locator(".files li")).to_have_count(7)
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("PW_EXE"))
         check(browser.new_page())
+        if len(sys.argv) == 1:
+            check_guide(browser.new_page())
         browser.close()
         print("PathReef browser checks passed")

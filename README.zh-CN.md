@@ -8,6 +8,8 @@
 
 ## 先体验
 
+[Git 克隆成功，为什么 Windows 检出失败？](https://p1z2h3h.github.io/pathreef/checkout-failed/zh.html) 对比七个文件改名前后的结果，再按步骤检查本地 Git 树。
+
 网页支持粘贴路径、选择文件夹、检查 ZIP 和查询公开 GitHub 仓库。展开问题即可查看修复建议。看起来相同的 Unicode 名称会显示码位差异。
 
 **Windows 无法解压，或者 GitHub API 被限流？** 在仓库页面点击 **Code → Download ZIP**，再用网页上的 **ZIP** 按钮选择压缩包。程序在本地读取 ZIP 中央目录中的名称，不解压文件。命令行也能运行 `pathreef --zip project.zip --explain`。
