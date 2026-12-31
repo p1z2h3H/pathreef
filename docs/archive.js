@@ -59,7 +59,8 @@
         throw Error("encoding");
       let path;
       try {
-        path = decoder.decode(raw).replace(/\/$/, "");
+        // Preserve the trailing slash to distinguish folders from same-name files.
+        path = decoder.decode(raw);
       } catch {
         throw Error("encoding");
       }

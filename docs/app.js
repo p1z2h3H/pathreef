@@ -46,6 +46,7 @@ const zh = {
 const phrases = {
   demo: ["Example · Editable", "可编辑示例"],
   edit: ["One path per line, separated by /", "每行一条路径，目录用 / 分隔"],
+  zipEdit: ["ZIP entries · End folders with /", "ZIP 条目 · 目录以 / 结尾"],
   issues: ["Findings", "问题列表"],
   all: ["All types", "全部类型"],
   none: ["No issues found in these paths.", "这些路径未发现问题。"],
@@ -106,6 +107,18 @@ const phrases = {
   toggle: ["Select an issue to see a fix.", "选择一个问题查看建议。"],
 };
 const kinds = {
+  "duplicate-entry": [
+    "Duplicate ZIP file",
+    "ZIP 内文件重名",
+    "Keep one file with this exact name when rebuilding the ZIP.",
+    "重新打包时，同一路径只保留一个文件，避免解压时相互覆盖。",
+  ],
+  "file-directory": [
+    "File and folder share a path",
+    "文件和目录占用同一路径",
+    "Rename the file or move the folder and its contents to another path.",
+    "重命名文件，或将目录和其中的文件一起移到另一条路径。",
+  ],
   collision: [
     "Name collision",
     "同名冲突",
@@ -154,6 +167,7 @@ let lang = 0,
   names = [],
   shown = 40,
   source = "demo",
+  archive = false,
   mode = "paste",
   error = "";
 let timer, debounce, active;
@@ -196,10 +210,11 @@ function switchMode(next) {
     $(key).setAttribute("aria-pressed", String(key === next));
   scan();
 }
-function load(paths, origin) {
+function load(paths, origin, fromZip = false) {
   if (paths.some((p) => /[\r\n]/.test(p))) throw Error("multiline");
   if (excessive(paths)) throw Error("large");
   source = origin;
+  archive = fromZip;
   $("paths").value = paths.join("\n");
   $("paths").scrollTop = 0;
   $("paths").scrollLeft = 0;
@@ -226,7 +241,9 @@ function scan() {
   $("limit").disabled = $("prefix").disabled = mac;
   $("advanced").setAttribute("aria-disabled", String(mac));
   $("origin").textContent =
-    source === "demo" || source === "edit" ? txt(source) : source;
+    source === "edit" && archive
+      ? txt("zipEdit")
+      : source === "demo" || source === "edit" ? txt(source) : source;
   $("numbers").textContent = Array.from(
     { length: Math.min(50001, all.length) },
     (_, i) => i + 1,
@@ -244,11 +261,14 @@ function scan() {
           : "";
   names = reason ? [] : all.filter(Boolean);
   issues = PathReef.inspect(names, {
+    archive,
     target,
     limit,
     prefix: $("prefix").value,
   });
-  const count = issues.filter((i) => i.kind === "collision").length;
+  const count = issues.filter((i) =>
+    ["collision", "duplicate-entry", "file-directory"].includes(i.kind),
+  ).length;
   for (const [id, value] of [
     ["total", names.length],
     ["collision", count],
@@ -401,7 +421,7 @@ $("archive").onchange = async (event) => {
   $("zip").disabled = true;
   try {
     const paths = await readZipNames(file);
-    load(paths, file.name);
+    load(paths, file.name, true);
   } catch (e) {
     const code = ["encoding", "large", "multiline"].includes(e.message)
       ? e.message

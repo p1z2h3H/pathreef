@@ -13,7 +13,7 @@
   }
   function inspect(
     paths,
-    { target = "portable", limit = 240, prefix = "" } = {},
+    { target = "portable", limit = 240, prefix = "", archive = false } = {},
   ) {
     const prefixLength = prefix ? prefix.replace(/[/\\]+$/u, "").length + 1 : 0;
     const windows = target !== "macos";
@@ -22,6 +22,18 @@
       issues = [];
     const report = (kind, path, extra = {}) =>
       issues.push({ kind, path, ...extra });
+    const files = new Set(),
+      directories = new Set();
+    if (archive) {
+      const duplicates = new Set();
+      for (const entry of paths) {
+        if (entry.endsWith("/")) directories.add(entry.slice(0, -1));
+        else if (files.has(entry)) duplicates.add(entry);
+        else files.add(entry);
+      }
+      for (const path of [...duplicates].sort()) report("duplicate-entry", path);
+      paths = [...files, ...directories];
+    }
     for (const raw of [...new Set(paths)].sort()) {
       const parts = raw.split("/");
       if (
@@ -34,6 +46,10 @@
       let parent = "";
       for (const name of parts) {
         const path = parent + name;
+        if (archive && files.has(path) && (path !== raw || directories.has(path))) {
+          report("file-directory", path);
+          files.delete(path);
+        }
         if (!seen.has(path)) {
           seen.add(path);
           const key = parent + normalized(name, target);

@@ -91,6 +91,7 @@ repos:
 
 ## How it works
 
+* ZIP checks flag repeated file entries and files that would also have to be directories, such as `src` alongside `src/main.py`. A directory marker like `src/` alongside `src/main.py` is fine. While editing a ZIP list, keep the trailing slash on folders. Clear the list to return to regular input.
 * The browser reads standard single-disk ZIP32 directories with ASCII or UTF-8-flagged names. It reports unsupported or oversized archives. For ZIP64, legacy encodings or paths containing line breaks use the Python CLI. The scanner keeps any top-level archive directory in the path length calculation. It checks names only, without validating archive contents or extraction safety.
 
 * `--ref` uses `git ls-tree -rz`, so a checkout failure is no obstacle. `--index` reads the Git index, including unchanged tracked files. Both inspect the entire repository, even when invoked below its root. Submodule contents are not traversed.

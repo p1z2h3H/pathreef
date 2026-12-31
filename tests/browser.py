@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -69,6 +70,22 @@ def check(page):
         expect(page.locator("#collision")).to_have_text("1")
         expect(page.locator("#other")).to_have_text("1")
         assert "content must" not in page.locator("#paths").input_value()
+        with warnings.catch_warnings(), zipfile.ZipFile(archive, "w") as z:
+            warnings.simplefilter("ignore", UserWarning)
+            for item in ["root/", "root/a", "root/a/b", "root/d", "root/d"]:
+                z.writestr(item, b"")
+        page.locator("#archive").set_input_files(archive)
+        expect(page.locator("#collision")).to_have_text("2")
+        expect(page.locator("#other")).to_have_text("0")
+        expect(page.locator("#rows")).to_contain_text("Duplicate ZIP file")
+        page.click("#lang")
+        expect(page.locator("#rows")).to_contain_text("文件和目录占用同一路径")
+        page.select_option("#target", "macos")
+        expect(page.locator("#collision")).to_have_text("2")
+        page.click("#lang")
+        page.click("#clear")
+        page.fill("#paths", "normal\nnormal")
+        expect(page.locator("#rows")).to_contain_text("No issues")
         archive.write_bytes(b"incomplete")
         page.locator("#archive").set_input_files(archive)
         expect(page.locator("#toast")).to_contain_text("unsupported ZIP")

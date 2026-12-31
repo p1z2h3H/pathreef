@@ -4,6 +4,18 @@ import "../docs/scan.js";
 
 const { inspect, fetchTree, parseRepo } = globalThis.PathReef;
 
+test("ZIP members distinguish duplicate files and implicit or explicit folders", () => {
+  const paths = ["x/", "x", "a/b/c", "a", "a/d", "file", "file", "file"];
+  for (const target of ["portable", "windows", "macos"]) {
+    assert.deepEqual(inspect(paths, { archive: true, target }), [
+      { kind: "duplicate-entry", path: "file" },
+      { kind: "file-directory", path: "a" },
+      { kind: "file-directory", path: "x" },
+    ]);
+  }
+  assert.deepEqual(inspect(["src/", "src/x", "src/y", "docs/"], { archive: true }), []);
+});
+
 test("reconstructs directories and handles NFC conservatively", () => {
   const names = [
     "Readme",

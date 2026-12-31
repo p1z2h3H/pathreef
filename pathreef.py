@@ -18,6 +18,8 @@ DEVICE = re.compile(
 INVALID = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 HINTS = {
     "collision": "Give one sibling a different spelling, beyond case or accents.",
+    "duplicate-entry": "Keep only one file with this exact name when rebuilding the ZIP.",
+    "file-directory": "Rename the file or move the directory and its contents to a different path.",
     "device": "Add a prefix before the reserved device name.",
     "invalid-character": "Replace control characters and Windows punctuation with a dash.",
     "trailing-space-or-dot": "Remove trailing dots and spaces.",
@@ -45,7 +47,7 @@ def units(text):
     return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
 
-def inspect_paths(paths, limit=240, target="portable", prefix=""):
+def inspect_paths(paths, limit=240, target="portable", prefix="", *, archive=False):
     """Check slash-separated repository paths. Reconstruct implicit directories once."""
     windows = target != "macos"
     prefix_size = units(prefix.rstrip("/\\") + "/") if prefix else 0
@@ -56,6 +58,22 @@ def inspect_paths(paths, limit=240, target="portable", prefix=""):
     def report(kind, path, **details):
         issues.append(dict(kind=kind, path=path, **details))
 
+    # Only ZIP input distinguishes directory markers from files. A repeated line
+    # in a pasted list, or a folder returned by os.walk, is not a duplicate file.
+    files, directories = set(), set()
+    if archive:
+        duplicates = set()
+        for entry in paths:
+            if entry.endswith("/"):
+                directories.add(entry[:-1])
+            elif entry in files:
+                duplicates.add(entry)
+            else:
+                files.add(entry)
+        for path in sorted(duplicates):
+            report("duplicate-entry", path)
+        paths = files | directories
+
     for raw in sorted(set(paths)):
         parts = raw.split("/")
         if any(part in ("", ".", "..") for part in parts) or "\x00" in raw:
@@ -64,6 +82,9 @@ def inspect_paths(paths, limit=240, target="portable", prefix=""):
         parent = ""
         for name in parts:
             path = parent + name
+            if archive and path in files and (path != raw or path in directories):
+                report("file-directory", path)
+                files.remove(path)  # One warning even when several children share this parent.
             if path not in visited:
                 visited.add(path)
                 if any(0xD800 <= ord(c) <= 0xDFFF for c in name):
@@ -159,7 +180,7 @@ def zip_paths(archive):
     """Read the central directory only. Never extract or decompress member data."""
     try:
         with zipfile.ZipFile(archive) as source:
-            return [entry.orig_filename.removesuffix("/") for entry in source.infolist()]
+            return [entry.orig_filename for entry in source.infolist()]
     except (zipfile.BadZipFile, NotImplementedError, UnicodeError) as error:
         raise ValueError("Cannot read the ZIP central directory or its filenames") from error
 
@@ -208,7 +229,7 @@ def main(argv=None):
         if args.ref is not None or args.index:
             issues = inspect_paths(git_paths(args.root, args.ref), *options)
         elif args.zip:
-            issues = inspect_paths(zip_paths(args.zip), *options)
+            issues = inspect_paths(zip_paths(args.zip), *options, archive=True)
         elif args.stdin:
             issues = inspect_paths(parse_paths(sys.stdin.buffer.read(), args.null), *options)
         elif args.demo:

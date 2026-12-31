@@ -24,7 +24,7 @@ class TestArchive(unittest.TestCase):
                 z.writestr(name, b"A" * 100)
             z.comment = b"test comment"
         with patch.object(zipfile.ZipFile, "open", side_effect=AssertionError("no member reads")):
-            self.assertEqual(zip_paths(self.archive), [n.removesuffix("/") for n in names])
+            self.assertEqual(zip_paths(self.archive), names)
         result = run("--zip", self.archive, "--json")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertCountEqual(
@@ -37,6 +37,32 @@ class TestArchive(unittest.TestCase):
         with zipfile.ZipFile(self.archive, "w"):
             pass
         self.assertEqual(run("--zip", self.archive).returncode, 0)
+
+    def test_duplicate_file_and_directory_conflicts(self):
+        with zipfile.ZipFile(self.archive, "w") as z:
+            for name in ("a/b/c", "a/b/d", "a", "folder/", "folder", "twice"):
+                z.writestr(name, b"")
+            with self.assertWarns(UserWarning):
+                z.writestr("twice", b"second copy")
+        for target in ("portable", "windows", "macos"):
+            result = run("--zip", self.archive, "--target", target, "--json")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertCountEqual(
+                json.loads(result.stdout),
+                [
+                    {"kind": "duplicate-entry", "path": "twice"},
+                    {"kind": "file-directory", "path": "a"},
+                    {"kind": "file-directory", "path": "folder"},
+                ],
+            )
+        self.assertIn(b"Keep only one file", run("--zip", self.archive, "--explain").stdout)
+
+    def test_normal_directories_and_repeated_text(self):
+        with zipfile.ZipFile(self.archive, "w") as z:
+            for name in ("src/", "src/a.py", "src/b.py", "empty/"):
+                z.writestr(name, b"")
+        self.assertEqual(run("--zip", self.archive).returncode, 0)
+        self.assertEqual(run("--stdin", data=b"a\na\n").returncode, 0)
 
     def test_invalid(self):
         self.archive.write_bytes(b"This file is incomplete")
