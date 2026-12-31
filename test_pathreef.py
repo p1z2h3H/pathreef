@@ -1,5 +1,6 @@
 import unittest
 from unittest.mock import patch
+
 from pathreef import scan
 
 
@@ -12,8 +13,10 @@ class TestScan(unittest.TestCase):
         self.assertEqual(self.check(["Foo", "foo", "é", "e\u0301"]), ["collision"] * 2)
 
     def test_windows(self):
-        self.assertCountEqual(self.check(["con.txt", "ok.", "a:b", "lpt2"]),
-                              ["device", "trailing-space-or-dot", "invalid-character", "device"])
+        self.assertCountEqual(
+            self.check(["con.txt", "ok.", "a:b", "lpt2"]),
+            ["device", "trailing-space-or-dot", "invalid-character", "device"],
+        )
 
     def test_length(self):
         self.assertEqual(self.check(["🌊", "x"], 1), ["long-path"])
