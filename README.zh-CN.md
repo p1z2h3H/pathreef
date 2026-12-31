@@ -4,11 +4,13 @@
 
 [在线试用](https://p1z2h3h.github.io/pathreef/?lang=zh) · [English](README.md) · [下载版本](https://github.com/p1z2h3H/pathreef/releases/latest)
 
-[![PathReef 示例界面](assets/preview.png)](https://p1z2h3h.github.io/pathreef/?lang=zh)
+[![PathReef 示例界面](assets/preview.zh-CN.png)](https://p1z2h3h.github.io/pathreef/?lang=zh)
 
 ## 先体验
 
-网页支持粘贴相对路径、选取本地文件夹和查询公开 GitHub 仓库。展开问题即可查看修复建议。看起来相同的 Unicode 名称会显示码位差异。
+网页支持粘贴路径、选择文件夹、检查 ZIP 和查询公开 GitHub 仓库。展开问题即可查看修复建议。看起来相同的 Unicode 名称会显示码位差异。
+
+**Windows 无法解压，或者 GitHub API 被限流？** 在仓库页面点击 **Code → Download ZIP**，再用网页上的 **ZIP** 按钮选择压缩包。程序在本地读取 ZIP 中央目录中的名称，不解压文件。命令行也能运行 `pathreef --zip project.zip --explain`。
 
 ## 安装和使用
 
@@ -41,6 +43,8 @@ pathreef project --ref HEAD --target windows --explain
 返回码 **0** 表示未发现问题，**1** 表示有警告或目录不可读，**2** 表示输入无效或无法读取来源。工具不会给文件改名。
 
 ## 检测范围与限制
+
+- 浏览器支持普通单卷 ZIP32 中的 ASCII 或带 UTF-8 标记的文件名。ZIP64、旧编码或含换行符的路径建议使用 Python 版。计算长度时包含压缩包的顶层目录。本工具只检查名称，不能判断压缩包内容或解压操作是否安全。
 
 - 默认的 `portable` 会检查大小写和 Unicode 规范化冲突、Windows 保留设备名、非法字符、尾部空格或点、超过 255 个 UTF-16 单元的单个名称，以及超过预算的完整路径。默认 240 是预警值，具体上限取决于文件系统和软件配置。
 - `--target windows` 不合并仅 NFC 写法不同的名称。`--target macos` 只检查大小写和 Unicode 规范化冲突等通用问题。浏览器的 Unicode 大小写折叠是近似实现，特殊文字或非 UTF-8 文件名建议使用 Python 版。

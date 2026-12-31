@@ -2,13 +2,20 @@
 
 **Find filenames that break Windows or macOS checkout, even when you can't check out the repo.**
 
-[Try the live checker](https://p1z2h3h.github.io/pathreef/) · [简体中文](README.zh-CN.md) · [Install a release](https://github.com/p1z2h3H/pathreef/releases/latest) · [Tests](https://github.com/p1z2h3H/pathreef/actions/workflows/test.yml)
+[Try the live checker](https://p1z2h3h.github.io/pathreef/) · [简体中文](README.zh-CN.md) · [Download](https://github.com/p1z2h3H/pathreef/releases/latest) · [Tests](https://github.com/p1z2h3H/pathreef/actions/workflows/test.yml)
 
-[![PathReef shows two spellings of a filename, colliding directories, a reserved device and a trailing dot](assets/preview.png)](https://p1z2h3h.github.io/pathreef/)
+<a href="https://p1z2h3h.github.io/pathreef/">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/preview.png">
+    <img src="assets/demo.gif" alt="PathReef shows two spellings of a filename, colliding directories, a reserved device and a trailing dot" width="100%">
+  </picture>
+</a>
 
 Git stores names that some filesystems cannot represent. A Linux teammate can commit `Data/foo.csv` and `data/bar.csv` without noticing that the directories may merge elsewhere. PathReef looks at the **actual names in Git**, including parent directories. No checkout, file changes or repository upload required.
 
 ## Quick start
+
+**No Git installation?** On GitHub choose **Code → Download ZIP**. In the [checker](https://p1z2h3h.github.io/pathreef/) choose **ZIP** and select the archive. PathReef reads names locally from the central directory. This works even if Windows refuses to extract the archive or the GitHub API rate limit has been reached.
 
 With [uv](https://docs.astral.sh/uv/) and Git, try a real repository in two commands. Replace `<url>` with a Git URL.
 
@@ -41,6 +48,7 @@ trailing-space-or-dot 'test/fixtures/example.'
 | What to inspect | Command |
 | --- | --- |
 | A commit, tag or bare repository | `pathreef ./project --ref HEAD` |
+| An archive before extraction | `pathreef --zip project.zip --explain` |
 | The full Git index, before committing | `pathreef --index --target windows` |
 | Local files, including untracked and ignored files | `pathreef ./folder` |
 | A stream of names, including embedded newlines | `git ls-files -z \| pathreef --stdin -z` |
@@ -51,6 +59,8 @@ trailing-space-or-dot 'test/fixtures/example.'
 Exit codes are **0** for no findings, **1** for warnings including unreadable directories and **2** for invalid arguments or an unavailable source. Set `--explain` for suggested fixes. The scanner never renames files.
 
 ## How it works
+
+* The browser reads standard single-disk ZIP32 directories with ASCII or UTF-8-flagged names. It reports unsupported or oversized archives. For ZIP64, legacy encodings or paths containing line breaks use the Python CLI. The scanner keeps any top-level archive directory in the path length calculation. It checks names only, without validating archive contents or extraction safety.
 
 * `--ref` uses `git ls-tree -rz`, so a checkout failure is no obstacle. `--index` reads the Git index, including unchanged tracked files. Both inspect the entire repository, even when invoked below its root. Submodule contents are not traversed.
 * `--target windows` checks case-folded siblings, reserved DOS devices, invalid punctuation and control characters, trailing dots or spaces, 255-unit components and the configured relative path budget. Lengths count UTF-16 units, including the optional prefix and separator. The default warning threshold is 240. OS limits vary.
