@@ -29,7 +29,7 @@ const zh = {
   both: "Windows + macOS",
   limit: "路径上限",
   root: "检出目录（可选）",
-  private: "本地只检查路径，不读取文件内容。",
+  private: "本地只分析路径，ZIP 不解压。",
   report: "扫描结果",
   copy: "复制报告",
   paths: "路径",
@@ -63,8 +63,12 @@ const phrases = {
     "路径数量或长度超限，请改用命令行。",
   ],
   multiline: [
-    "A filename contains a line break. Use pathreef --ref HEAD.",
-    "文件名含换行符，请使用 pathreef --ref HEAD。",
+    "A filename contains a line break. Use the CLI with --zip or --ref.",
+    "文件名含换行符，请改用命令行的 --zip 或 --ref。",
+  ],
+  zipError: [
+    "Invalid or unsupported ZIP. Try pathreef --zip archive.zip.",
+    "ZIP 无效或类型不受支持，请用命令行 pathreef --zip archive.zip。",
   ],
   network: [
     "Cannot reach GitHub. Try a local path list.",
@@ -75,8 +79,8 @@ const phrases = {
     "找不到公开仓库，请检查名称和默认分支。",
   ],
   rate: [
-    "GitHub API limit or access restriction. Use the folder picker or CLI.",
-    "GitHub API 限流或访问受限，请改用文件夹或命令行。",
+    "GitHub API limit or restriction. Use Code → Download ZIP on GitHub, then open the ZIP here.",
+    "GitHub API 限流或访问受限。在 GitHub 选择 Code → Download ZIP，再用这里的 ZIP 按钮检查。",
   ],
   badRepo: [
     "Enter owner/repo or its full github.com URL.",
@@ -300,7 +304,8 @@ function renderRows(reason) {
     return;
   }
   for (const issue of selected.slice(0, shown)) {
-    const row = document.createElement("article");
+    const row = document.createElement("div");
+    row.className = "finding";
     row.setAttribute("role", "button");
     row.tabIndex = 0;
     row.setAttribute("aria-expanded", "false");
@@ -387,6 +392,25 @@ $("folder").onclick = () => {
     return;
   }
   $("files").click();
+};
+$("zip").onclick = () => $("archive").click();
+$("archive").onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  $("zip").disabled = true;
+  try {
+    const paths = await readZipNames(file);
+    load(paths, file.name);
+  } catch (e) {
+    const code = ["encoding", "large", "multiline"].includes(e.message)
+      ? e.message
+      : "zipError";
+    load([], "edit");
+    toast(txt(code));
+  } finally {
+    $("zip").disabled = false;
+  }
 };
 $("files").onchange = (event) => {
   const files = [...event.target.files];

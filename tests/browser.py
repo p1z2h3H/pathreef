@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -18,8 +19,8 @@ def check(page):
     page.goto(URL)
     expect(page.locator("#total")).to_have_text("10")
     expect(page.locator("#collision")).to_have_text("3")
-    page.locator("#rows article").nth(3).click()
-    expect(page.locator("article[aria-expanded=true] p")).to_contain_text("U+0301")
+    page.locator("#rows .finding").nth(3).press("Enter")
+    expect(page.locator(".finding[aria-expanded=true] p")).to_contain_text("U+0301")
     page.select_option("#target", "macos")
     expect(page.locator("#other")).to_have_text("0")
     page.click("#clear")
@@ -28,7 +29,7 @@ def check(page):
     page.select_option("#target", "windows")
     expect(page.locator("#other")).to_have_text("1")
     page.select_option("#filter", "device")
-    expect(page.locator("#rows article")).to_have_count(1)
+    expect(page.locator("#rows .finding")).to_have_count(1)
     with page.expect_download() as download:
         page.click("#download")
     assert len(json.loads(download.value.path().read_bytes())) == 2
@@ -58,6 +59,19 @@ def check(page):
         (Path(tmp) / "demo.txt").touch()
         page.locator("#files").set_input_files(tmp)
         expect(page.locator("#paths")).to_have_value("demo.txt")
+        archive = Path(tmp) / "source.zip"
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.comment = b"example directory"
+            for item in ["root/", "root/src/hello.py", "root/src/HELLO.py", "root/笔记/CON.txt"]:
+                z.writestr(item, "content must never appear in the path viewer")
+        page.locator("#archive").set_input_files(archive)
+        expect(page.locator("#origin")).to_have_text("source.zip")
+        expect(page.locator("#collision")).to_have_text("1")
+        expect(page.locator("#other")).to_have_text("1")
+        assert "content must" not in page.locator("#paths").input_value()
+        archive.write_bytes(b"incomplete")
+        page.locator("#archive").set_input_files(archive)
+        expect(page.locator("#toast")).to_contain_text("unsupported ZIP")
     page.click("#demo")
     for width in [320, 390, 760, 820, 1200]:
         page.set_viewport_size({"width": width, "height": 820})

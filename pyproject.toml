@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pathreef"
-version = "0.2.0"
+version = "0.3.0"
 description = "Check Git trees for Windows and macOS filename hazards before checkout"
 readme = "README.md"
 license = "MIT"

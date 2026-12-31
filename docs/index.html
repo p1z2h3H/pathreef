@@ -8,6 +8,13 @@
       content="Check Git paths for Windows and macOS checkout problems. See case collisions, reserved names and path limits before cloning."
     />
     <meta name="referrer" content="no-referrer" />
+    <link rel="canonical" href="https://p1z2h3h.github.io/pathreef/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PathReef · Check paths before a Git checkout" />
+    <meta property="og:description" content="Find Windows and macOS filename conflicts in a Git tree, local folder or ZIP archive before extracting anything." />
+    <meta property="og:url" content="https://p1z2h3h.github.io/pathreef/" />
+    <meta property="og:image" content="https://raw.githubusercontent.com/p1z2h3H/pathreef/main/assets/preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; img-src 'self' data:; form-action 'none'; base-uri 'none'"
@@ -16,6 +23,7 @@
     <link rel="icon" href="icon.svg" />
     <link rel="stylesheet" href="style.css" />
     <script defer src="scan.js"></script>
+    <script defer src="archive.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -108,6 +116,17 @@
             ><span data-t="folder">Folder</span>
           </button>
           <input type="file" hidden multiple webkitdirectory id="files" />
+          <button id="zip" aria-label="Open ZIP">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 9h16v12H4zM3 4h18v5H3ZM10 13h4" /></svg
+            >ZIP
+          </button>
+          <input
+            id="archive"
+            hidden
+            type="file"
+            accept=".zip,application/zip"
+          />
         </div>
         <div id="repoForm" hidden>
           <label for="repo" data-t="public">Public GitHub repository</label>
@@ -168,7 +187,7 @@
         <p class="privacy">
           <svg><use href="#i-shield" /></svg
           ><span data-t="private"
-            >Local checks only. No file contents are read.</span
+            >Local name checks. ZIP files stay compressed.</span
           >
         </p>
       </section>

@@ -252,7 +252,7 @@ textarea {
   text-align: right;
   background: #f1f6f5;
   border-right: 1px solid #e4ecea;
-  color: #7b919a;
+  color: #536e79;
   min-width: 46px;
   overflow: hidden;
   user-select: none;
@@ -407,7 +407,7 @@ details[aria-disabled="true"] {
   padding: 3px;
   max-width: 60%;
 }
-#rows article {
+#rows .finding {
   border-top: 1px solid #e6edec;
   display: grid;
   align-items: center;
@@ -416,7 +416,7 @@ details[aria-disabled="true"] {
   padding: 13px 0;
   cursor: pointer;
 }
-#rows article:hover {
+#rows .finding:hover {
   background: #f7faf9;
 }
 .kind {

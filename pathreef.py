@@ -8,9 +8,10 @@ import re
 import subprocess
 import sys
 import unicodedata
+import zipfile
 from pathlib import Path
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 DEVICE = re.compile(
     r"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(\.|$)", re.IGNORECASE
 )
@@ -154,6 +155,15 @@ def markdown(issues):
     return "\n".join(lines)
 
 
+def zip_paths(archive):
+    """Read the central directory only. Never extract or decompress member data."""
+    try:
+        with zipfile.ZipFile(archive) as source:
+            return [entry.orig_filename.removesuffix("/") for entry in source.infolist()]
+    except (zipfile.BadZipFile, NotImplementedError, UnicodeError) as error:
+        raise ValueError("Cannot read the ZIP central directory or its filenames") from error
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -166,6 +176,9 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--ref", metavar="REV", help="Inspect a Git tree, even without a checkout")
     source.add_argument("--index", action="store_true", help="Inspect the full Git index")
+    source.add_argument(
+        "--zip", type=Path, metavar="ARCHIVE", help="Check ZIP names without extracting anything"
+    )
     source.add_argument("--stdin", action="store_true", help="Read relative paths from stdin")
     source.add_argument("--demo", action="store_true", help="Try built-in examples")
     parser.add_argument("-z", "--null", action="store_true", help="Read NUL-separated --stdin")
@@ -188,12 +201,14 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if args.null and not args.stdin:
         parser.error("-z requires --stdin")
-    if not (args.demo or args.stdin) and not args.root.is_dir():
+    if not (args.demo or args.stdin or args.zip) and not args.root.is_dir():
         parser.error("Expected an existing directory")
     options = (args.limit, args.target, args.prefix)
     try:
         if args.ref is not None or args.index:
             issues = inspect_paths(git_paths(args.root, args.ref), *options)
+        elif args.zip:
+            issues = inspect_paths(zip_paths(args.zip), *options)
         elif args.stdin:
             issues = inspect_paths(parse_paths(sys.stdin.buffer.read(), args.null), *options)
         elif args.demo:
