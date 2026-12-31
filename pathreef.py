@@ -99,9 +99,12 @@ def scan(root, limit=240, target="portable", prefix=""):
     def files():
         for folder, dirs, names in os.walk(root, onerror=failed, followlinks=False):
             dirs[:] = sorted(d for d in dirs if d != ".git")
+            # Keep names opaque. A name like a:b otherwise looks like a drive to ntpath.
+            relative = os.path.relpath(folder, root).replace(os.sep, "/")
+            base = "" if relative == "." else relative + "/"
             for name in dirs + names:
                 if name != ".git":
-                    yield os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+                    yield base + name
 
     return inspect_paths(files(), limit, target, prefix) + failures
 
