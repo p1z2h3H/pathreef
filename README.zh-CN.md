@@ -16,6 +16,24 @@
 
 **Windows 无法解压，或者 GitHub API 被限流？** 在仓库页面点击 **Code → Download ZIP**，再用网页上的 **ZIP** 按钮选择压缩包。程序在本地读取 ZIP 中央目录中的名称，不解压文件。命令行也能运行 `pathreef --zip project.zip --explain`。
 
+## 已有项目只查新增问题
+
+在[网页版](https://p1z2h3h.github.io/pathreef/?lang=zh)载入原来的路径列表，点 **设为基准**，再编辑路径或载入第二份列表。报告和导出文件只显示新增问题。展开一条冲突，点任意一侧的行号就能选中对应的原始路径。点 **结束对比** 恢复完整结果。清空、载入示例或刷新页面都会丢弃保存在当前标签页内存中的基准。
+
+![对比时隐藏已有的 CON.toml 问题，定位第 3 行和第 6 行的目录及文件冲突](assets/comparison.zh.png)
+
+例如仓库中已有 `Data/report.csv`，这次新增了 `data/REPORT.csv`。在不区分大小写的目录中，两个目录会合并，里面的两个文件也会指向同一路径。只看新增的文件会漏掉这两项风险。
+
+```sh
+# 暂存区与当前提交对比
+pathreef --index --base HEAD --explain
+
+# 对比本地已有的两个 Git 版本，不切换分支
+pathreef --ref HEAD --base origin/main --json
+```
+
+只指定 `--base` 时默认检查 HEAD。两侧使用相同的平台和长度设置。普通问题按类型和原始路径匹配，冲突双方都曾在基准中发生同名冲突时才会隐藏。已修复的问题不再列出，JSON 仍是数组。找不到基准版本会返回退出码 2。
+
 ## 安装和使用
 
 需要 Python 3.10 及以上版本。命令行只依赖标准库，Git 模式另需 Git。
@@ -48,14 +66,14 @@ pathreef project --ref HEAD --target windows --explain
 
 ## 在代码合并前检查
 
-GitHub Actions 用户可在检出仓库后添加 `- uses: p1z2h3H/pathreef@v0.3.0`。默认检查本地 HEAD，发现冲突时任务返回失败。运行环境需有 Git、Bash 和 Python 3.10+。可参考[完整工作流示例](README.md#catch-conflicts-in-a-pull-request)。
+GitHub Actions 用户可在检出仓库后添加 `- uses: p1z2h3H/pathreef@v0.4.0`。默认检查本地 HEAD 的全部问题。若想只拦截拉取请求新增的问题，给 checkout 设置 `fetch-depth: 0` 并将 PathReef 的 `base` 设为 `${{ github.event.pull_request.base.sha }}`。运行环境需有 Git、Bash 和 Python 3.10+。可参考[完整工作流示例](README.md#catch-conflicts-in-a-pull-request)。
 
 使用 pre-commit 时可在项目的 `.pre-commit-config.yaml` 引入下面的配置。检查范围是整个 Git 索引，因此新增文件与未修改文件之间的冲突也能被发现。
 
 ```yaml
 repos:
   - repo: https://github.com/p1z2h3H/pathreef
-    rev: v0.3.0
+    rev: v0.4.0
     hooks:
       - id: pathreef
 ```

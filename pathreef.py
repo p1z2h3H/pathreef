@@ -11,7 +11,7 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 DEVICE = re.compile(
     r"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³]) *(\.|$)", re.IGNORECASE
 )
@@ -52,7 +52,9 @@ def inspect_paths(paths, limit=240, target="portable", prefix="", *, archive=Fal
     windows = target != "macos"
     prefix_size = units(prefix.rstrip("/\\") + "/") if prefix else 0
     siblings = {}
-    visited = set()
+    # Keep original paths for diagnostics but share a sibling table when two
+    # spellings of a directory would lead to the same location on disk.
+    canonical = {}
     issues = []
 
     def report(kind, path, **details):
@@ -79,21 +81,21 @@ def inspect_paths(paths, limit=240, target="portable", prefix="", *, archive=Fal
         if any(part in ("", ".", "..") for part in parts) or "\x00" in raw:
             report("unsafe-path", raw)
             continue
-        parent = ""
+        parent = parent_key = ""
         for name in parts:
             path = parent + name
             if archive and path in files and (path != raw or path in directories):
                 report("file-directory", path)
                 files.remove(path)  # One warning even when several children share this parent.
-            if path not in visited:
-                visited.add(path)
+            if path not in canonical:
                 if any(0xD800 <= ord(c) <= 0xDFFF for c in name):
                     report("invalid-utf8", path)
                 key = name.rstrip(" .") if windows else name
                 key = key.casefold()
                 if target != "windows":
                     key = unicodedata.normalize("NFC", key)
-                first = siblings.setdefault((parent, key), path)
+                first = siblings.setdefault((parent_key, key), path)
+                canonical[path] = first
                 if first != path:
                     report("collision", path, other=first)
                 if windows:
@@ -108,8 +110,29 @@ def inspect_paths(paths, limit=240, target="portable", prefix="", *, archive=Fal
                     length = prefix_size + units(path)
                     if length > limit:
                         report("long-path", path, units=length, limit=limit)
+            parent_key = canonical[path]
             parent = path + "/"
     return issues
+
+
+def new_findings(current, baseline):
+    """Drop existing findings even if an alias group's first spelling was removed."""
+    known = set()
+    aliases = set()
+    for item in baseline:
+        if item["kind"] == "collision":
+            aliases.update((item["path"], item["other"]))
+        else:
+            known.add((item["kind"], item["path"]))
+
+    def is_new(item):
+        # With fixed platform rules a path belongs to exactly one alias group.
+        # A new spelling can sort first and therefore appear in "other".
+        if item["kind"] == "collision":
+            return item["path"] not in aliases or item["other"] not in aliases
+        return (item["kind"], item["path"]) not in known
+
+    return [item for item in current if is_new(item)]
 
 
 def scan(root, limit=240, target="portable", prefix=""):
@@ -168,8 +191,9 @@ def describe(item):
     return f"{item['kind']} {item['path']!r}{extra}"
 
 
-def markdown(issues):
-    lines = ["## PathReef", "", f"{len(issues)} warning(s)", ""]
+def markdown(issues, *, compared=False):
+    summary = "new warning(s)" if compared else "warning(s)"
+    lines = ["## PathReef", "", f"{len(issues)} {summary}", ""]
     for item in issues:
         # Keep arbitrary filenames (including backticks and HTML) inside indented code.
         lines.extend(["    " + describe(item), "", HINTS[item["kind"]], ""])
@@ -202,6 +226,11 @@ def main(argv=None):
     )
     source.add_argument("--stdin", action="store_true", help="Read relative paths from stdin")
     source.add_argument("--demo", action="store_true", help="Try built-in examples")
+    parser.add_argument(
+        "--base",
+        metavar="REV",
+        help="Report only findings added since this Git tree (compare HEAD, --ref or --index)",
+    )
     parser.add_argument("-z", "--null", action="store_true", help="Read NUL-separated --stdin")
     parser.add_argument("--target", choices=("portable", "windows", "macos"), default="portable")
     parser.add_argument(
@@ -222,12 +251,26 @@ def main(argv=None):
         parser.error("--limit must be positive")
     if args.null and not args.stdin:
         parser.error("-z requires --stdin")
+    compared = args.base is not None
+    if compared and (args.demo or args.stdin or args.zip):
+        parser.error("--base requires a Git tree or index, not --demo, --stdin or --zip")
+    if compared and args.ref is None and not args.index:
+        args.ref = "HEAD"
     if not (args.demo or args.stdin or args.zip) and not args.root.is_dir():
         parser.error("Expected an existing directory")
     options = (args.limit, args.target, args.prefix)
     try:
         if args.ref is not None or args.index:
             issues = inspect_paths(git_paths(args.root, args.ref), *options)
+            if compared:
+                try:
+                    baseline = inspect_paths(git_paths(args.root, args.base), *options)
+                except (subprocess.CalledProcessError, ValueError) as error:
+                    raise ValueError(
+                        "Cannot read --base revision. Check the name and fetch the base commit "
+                        "if using a shallow clone."
+                    ) from error
+                issues = new_findings(issues, baseline)
         elif args.zip:
             issues = inspect_paths(zip_paths(args.zip), *options, archive=True)
         elif args.stdin:
@@ -244,13 +287,13 @@ def main(argv=None):
     if args.json:
         print(json.dumps(issues, indent=2))
     elif args.markdown:
-        print(markdown(issues))
+        print(markdown(issues, compared=compared))
     else:
         for item in issues:
             print(describe(item))
             if args.explain:
                 print("  " + HINTS[item["kind"]])
-        print(len(issues), "warning(s)")
+        print(len(issues), "new warning(s)" if compared else "warning(s)")
     return int(bool(issues))
 
 

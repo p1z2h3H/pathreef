@@ -25,6 +25,9 @@ const zh = {
   request:
     "点击扫描后只向 api.github.com 请求目录树。无需登录，不获取文件内容。",
   clear: "清空",
+  capture: "设为基准",
+  resetBase: "结束对比",
+  compared: "只看暂存区相对 HEAD 新增的警告。",
   target: "目标文件系统",
   both: "Windows + macOS",
   limit: "路径上限",
@@ -48,6 +51,12 @@ const phrases = {
   edit: ["One path per line, separated by /", "每行一条路径，目录用 / 分隔"],
   zipEdit: ["ZIP entries · End folders with /", "ZIP 条目 · 目录以 / 结尾"],
   issues: ["Findings", "问题列表"],
+  added: ["New findings", "新增问题"],
+  noNew: ["No new issues compared with the baseline.", "与基准相比，没有新增问题。"],
+  compareTip: [
+    "Edit or load another list. Only new findings appear in reports.",
+    "编辑或载入另一份列表，报告只显示新增问题。",
+  ],
   all: ["All types", "全部类型"],
   none: ["No issues found in these paths.", "这些路径未发现问题。"],
   empty: [
@@ -171,6 +180,7 @@ let lang = 0,
   mode = "paste",
   error = "";
 let timer, debounce, active;
+let baseline = null;
 const txt = (key) => phrases[key][lang];
 const labels = [...document.querySelectorAll("[data-t]")].map((node) => [
   node,
@@ -231,6 +241,18 @@ function excessive(paths) {
   }
   return paths.filter(Boolean).length > 50000;
 }
+function compare(current, options) {
+  if (!baseline) return current;
+  const key = JSON.stringify([options.target, options.limit, options.prefix]);
+  if (key !== baseline.key) {
+    baseline.issues = PathReef.inspect(baseline.names, {
+      ...options,
+      archive: baseline.archive,
+    });
+    baseline.key = key;
+  }
+  return PathReef.newFindings(current, baseline.issues);
+}
 function scan() {
   clearTimeout(debounce);
   const all = $("paths").value.split("\n");
@@ -260,12 +282,20 @@ function scan() {
           ? "badLimit"
           : "";
   names = reason ? [] : all.filter(Boolean);
-  issues = PathReef.inspect(names, {
-    archive,
-    target,
-    limit,
-    prefix: $("prefix").value,
-  });
+  const options = { archive, target, limit, prefix: $("prefix").value };
+  const current = PathReef.inspect(names, options);
+  issues = names.length ? compare(current, options) : [];
+  $("capture").hidden = !!baseline;
+  $("capture").disabled = !names.length;
+  $("comparison").hidden = !baseline;
+  if (baseline) {
+    const size = baseline.names.length.toLocaleString("en-US");
+    const hidden = current.length - issues.length;
+    $("baseTitle").textContent = lang ? `基准 · ${size} 条路径` : `Baseline · ${size} paths`;
+    $("baseNote").textContent = txt("compareTip") + (hidden
+      ? (lang ? ` 已隐藏 ${hidden} 项已有问题。` : ` Existing findings hidden: ${hidden}.`)
+      : "");
+  }
   const count = issues.filter((i) =>
     ["collision", "duplicate-entry", "file-directory"].includes(i.kind),
   ).length;
@@ -278,7 +308,7 @@ function scan() {
     $(id).classList.toggle("ok", value === 0);
   }
   $("copy").disabled = $("download").disabled = !names.length;
-  $("summary").textContent = txt("issues") + " · " + issues.length;
+  $("summary").textContent = txt(baseline ? "added" : "issues") + " · " + issues.length;
   const filter = $("filter");
   const prev = filter.value;
   filter.replaceChildren(new Option(txt("all"), "all"));
@@ -303,6 +333,42 @@ function label(i) {
     (i.units ? "  ·  " + i.units + " / " + i.limit : "")
   );
 }
+function sourceLines(issue, links) {
+  const editor = $("paths");
+  const text = editor.value;
+  const lines = text.split("\n");
+  const first = (path) => lines.findIndex((s) => s === path || s.startsWith(path + "/"));
+  const exact = lines.indexOf(issue.path);
+  let indices;
+  if (issue.kind === "duplicate-entry") {
+    indices = [exact, lines.indexOf(issue.path, exact + 1)];
+  } else if (issue.kind === "file-directory") {
+    indices = [exact, lines.findIndex((s) => s.startsWith(issue.path + "/"))];
+  } else {
+    indices = [first(issue.path)];
+    if (issue.other) indices.push(first(issue.other));
+  }
+  const height = parseFloat(getComputedStyle(editor).lineHeight);
+  const reveal = (i) => {
+    editor.scrollTop = Math.max(0, i * height - 60);
+    editor.scrollLeft = 0;
+  };
+  links.replaceChildren();
+  for (const index of indices) {
+    if (index < 0) continue;
+    if (!links.childElementCount) reveal(index);
+    const jump = elem("button", lang ? `第 ${index + 1} 行` : `Line ${index + 1}`);
+    jump.onclick = () => {
+      if (editor.value !== text) return scan();
+      let start = 0;
+      for (let i = 0; i < index; i++) start += lines[i].length + 1;
+      editor.focus();
+      editor.setSelectionRange(start, start + lines[index].length);
+      reveal(index);
+    };
+    links.append(jump);
+  }
+}
 function renderRows(reason) {
   const rows = $("rows");
   rows.replaceChildren();
@@ -312,7 +378,7 @@ function renderRows(reason) {
   if (!selected.length) {
     const msg = elem(
       "div",
-      txt(reason || (names.length ? "none" : "empty")),
+      txt(reason || (!names.length ? "empty" : baseline ? "noNew" : "none")),
       "empty",
     );
     if (names.length && !reason) {
@@ -359,17 +425,14 @@ function renderRows(reason) {
       info,
       elem("span", "›", "arrow"),
     );
+    const links = elem("div", "", "source-lines");
+    links.hidden = true;
     row.onclick = () => {
       hint.hidden = !hint.hidden;
       row.setAttribute("aria-expanded", String(!hint.hidden));
-      const offset = names.findIndex(
-        (n) => n === issue.path || n.startsWith(issue.path + "/"),
-      );
-      if (offset >= 0) {
-        const lines = $("paths").value.split("\n");
-        const index = lines.indexOf(names[offset]);
-        $("paths").scrollTop = Math.max(0, index * 23 - 60);
-      }
+      links.hidden = hint.hidden;
+      if (!hint.hidden) sourceLines(issue, links);
+      else links.replaceChildren();
     };
     row.onkeydown = (event) => {
       if (["Enter", " "].includes(event.key)) {
@@ -377,7 +440,7 @@ function renderRows(reason) {
         row.click();
       }
     };
-    rows.append(row);
+    rows.append(row, links);
   }
 }
 function save(text, extension) {
@@ -394,7 +457,7 @@ $("paths").onscroll = () => ($("numbers").scrollTop = $("paths").scrollTop);
 $("paths").oninput = () => {
   source = "edit";
   clearTimeout(debounce);
-  $("copy").disabled = $("download").disabled = true;
+  $("capture").disabled = $("copy").disabled = $("download").disabled = true;
   debounce = setTimeout(scan, 110);
 };
 $("target").onchange = $("prefix").oninput = $("limit").oninput = scan;
@@ -480,11 +543,28 @@ $("lang").onclick = () => {
 };
 $("guide").onclick = () => $("instructions").showModal();
 $("close").onclick = () => $("instructions").close();
+$("capture").onclick = () => {
+  if (!names.length || baseline) return;
+  // scan() replaces names on every change. Retain the original list in this tab only.
+  baseline = { names, archive };
+  $("filter").value = "all";
+  scan();
+  $("paths").focus();
+};
+$("resetBase").onclick = () => {
+  baseline = null;
+  $("filter").value = "all";
+  scan();
+  if (mode === "git") $("repo").focus();
+  else $("paths").focus();
+};
 $("clear").onclick = () => {
+  baseline = null;
   load([], "edit");
   $("paths").focus();
 };
 $("demo").onclick = () => {
+  baseline = null;
   $("target").value = "portable";
   $("limit").value = "240";
   $("prefix").value = "";
@@ -511,7 +591,7 @@ $("copy").onclick = async () => {
       " · " +
       issues.length +
       " " +
-      txt("issues"),
+      txt(baseline ? "added" : "issues"),
     "",
   ];
   for (const issue of issues)

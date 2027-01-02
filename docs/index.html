@@ -157,8 +157,11 @@
             ></textarea>
           </div>
           <div class="meta">
-            <span id="origin"></span
-            ><button id="clear" data-t="clear">Clear</button>
+            <span id="origin"></span>
+            <div class="edit-actions">
+              <button id="capture" data-t="capture">Set baseline</button>
+              <button id="clear" data-t="clear">Clear</button>
+            </div>
           </div>
         </div>
         <div class="options">
@@ -209,6 +212,13 @@
             </button>
           </div>
         </div>
+        <div id="comparison" hidden>
+          <div>
+            <b id="baseTitle"></b>
+            <button id="resetBase" data-t="resetBase">End comparison</button>
+          </div>
+          <p id="baseNote" role="status"></p>
+        </div>
         <div class="stats" aria-live="polite">
           <div>
             <strong id="total">0</strong><span data-t="paths">Paths</span>
@@ -255,6 +265,8 @@ git clone --no-checkout &lt;url&gt; project
 pathreef project --ref HEAD --explain</pre>
       <p data-t="staged">Check the names in the Git index.</p>
       <pre>pathreef --index --target windows</pre>
+      <p data-t="compared">Check staged changes for new warnings since HEAD.</p>
+      <pre>pathreef --index --base HEAD --explain</pre>
       <a href="https://github.com/p1z2h3H/pathreef#quick-start" data-t="full"
         >Full documentation ↗</a
       >

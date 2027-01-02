@@ -47,6 +47,24 @@ trailing-space-or-dot 'test/fixtures/example.'
 6 warning(s)
 ```
 
+## Catch new problems in an existing project
+
+You can adopt PathReef even if your repository already has warnings. In the [browser](https://p1z2h3h.github.io/pathreef/), load a list and choose **Set baseline**. Edit the list or load a second one. The report and exports show only new findings. Open a collision and select either line number to jump to the source. **End comparison** restores the full report. Clear, Load example and reload also discard the in-memory baseline.
+
+![An old CON.toml warning is hidden while a new directory collision and its file collision are shown](assets/comparison.en.png)
+
+In this example `Data/report.csv` was already tracked. Adding `data/REPORT.csv` causes a directory collision and puts two files at the same effective path. Scanning just the added file would miss both.
+
+```sh
+# Staged names compared with the latest commit
+pathreef --index --base HEAD --explain
+
+# Compare two local Git trees without switching branches
+pathreef --ref HEAD --base origin/main --json
+```
+
+Both sides use the same platform and path budget. Ordinary warnings match by kind and exact path. For collisions, both spellings must already have conflicted for the warning to be hidden. Renaming a problematic file to a different problematic name therefore counts as a new finding. Fixed issues are omitted. The JSON format stays an array. A missing revision exits with code 2.
+
 ## Pick a source
 
 | What to inspect | Command |
@@ -54,6 +72,7 @@ trailing-space-or-dot 'test/fixtures/example.'
 | A commit, tag or bare repository | `pathreef ./project --ref HEAD` |
 | An archive before extraction | `pathreef --zip project.zip --explain` |
 | The full Git index, before committing | `pathreef --index --target windows` |
+| New findings in HEAD relative to another commit | `pathreef --base origin/main` |
 | Local files, including untracked and ignored files | `pathreef ./folder` |
 | A stream of names, including embedded newlines | `git ls-files -z \| pathreef --stdin -z` |
 | A destination path budget | `pathreef --ref HEAD --prefix 'C:\work\project' --limit 240` |
@@ -64,7 +83,7 @@ Exit codes are **0** for no findings, **1** for warnings including unreadable di
 
 ## Catch conflicts in a pull request
 
-Add the following to `.github/workflows/paths.yml`. The action inspects the local Git tree and fails when a warning is found. Only the checkout step needs read access. Use a runner with Git, Bash and Python 3.10+.
+Add the following to `.github/workflows/paths.yml`. This checks the pull request merge tree against the base commit. Fetch enough history to include both revisions. Omit the `base` input to fail on all warnings. Use a runner with Git, Bash and Python 3.10+.
 
 ```yaml
 name: Portable filenames
@@ -78,9 +97,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: p1z2h3H/pathreef@v0.3.0
+          fetch-depth: 0
+      - uses: p1z2h3H/pathreef@v0.4.0
         with:
           target: portable
+          base: ${{ github.event.pull_request.base.sha }}
 ```
 
 For [pre-commit](https://pre-commit.com/), add this repository to `.pre-commit-config.yaml`. The hook checks the whole index, so it can spot conflicts with unchanged files.
@@ -88,7 +109,7 @@ For [pre-commit](https://pre-commit.com/), add this repository to `.pre-commit-c
 ```yaml
 repos:
   - repo: https://github.com/p1z2h3H/pathreef
-    rev: v0.3.0
+    rev: v0.4.0
     hooks:
       - id: pathreef
 ```

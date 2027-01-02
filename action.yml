@@ -10,6 +10,9 @@ inputs:
   ref:
     description: Git tree, commit or tag available in the local clone
     default: HEAD
+  base:
+    description: Optional local Git revision whose existing findings should be ignored
+    default: ""
   target:
     description: portable, windows or macos
     default: portable
@@ -27,8 +30,13 @@ runs:
       env:
         REEF_ROOT: ${{ inputs.root }}
         REEF_REV: ${{ inputs.ref }}
+        REEF_BASE: ${{ inputs.base }}
         REEF_TARGET: ${{ inputs.target }}
         REEF_LIMIT: ${{ inputs.limit }}
         REEF_PREFIX: ${{ inputs.prefix }}
       run: |
-        python -I "$GITHUB_ACTION_PATH/pathreef.py" --ref="$REEF_REV" --target="$REEF_TARGET" --limit="$REEF_LIMIT" --prefix="$REEF_PREFIX" --explain -- "$REEF_ROOT"
+        comparison=()
+        if [[ -n "$REEF_BASE" ]]; then
+          comparison+=(--base="$REEF_BASE")
+        fi
+        python -I "$GITHUB_ACTION_PATH/pathreef.py" --ref="$REEF_REV" "${comparison[@]}" --target="$REEF_TARGET" --limit="$REEF_LIMIT" --prefix="$REEF_PREFIX" --explain -- "$REEF_ROOT"

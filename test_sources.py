@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pathreef import git_paths, inspect_paths, parse_paths, scan
+from pathreef import git_paths, inspect_paths, new_findings, parse_paths, scan
 
 CLI = Path(__file__).with_name("pathreef.py").resolve()
 
@@ -24,8 +24,44 @@ class TestNames(unittest.TestCase):
     def test_implicit_dir(self):
         self.assertEqual(
             inspect_paths(["SRC/a", "src/a", "src/b"]),
-            [{"kind": "collision", "path": "src", "other": "SRC"}],
+            [
+                {"kind": "collision", "path": "src", "other": "SRC"},
+                {"kind": "collision", "path": "src/a", "other": "SRC/a"},
+            ],
         )
+
+    def test_nested_aliases(self):
+        paths = ["Data/Raw/Log", "data/raw/log", "data/raw/more", "other/raw/log"]
+        hits = inspect_paths(paths)
+        self.assertEqual(
+            [(h["path"], h["other"]) for h in hits],
+            [("data", "Data"), ("data/raw", "Data/Raw"), ("data/raw/log", "Data/Raw/Log")],
+        )
+        self.assertEqual(inspect_paths(paths[::-1]), hits)
+        self.assertEqual(len(inspect_paths(["Data/raw.csv", "data/report.csv"])), 1)
+        nfc = ["café/X", "cafe\u0301/x"]
+        self.assertEqual(len(inspect_paths(nfc, target="macos")), 2)
+        self.assertFalse(inspect_paths(nfc, target="windows"))
+
+    def test_compare_alias_groups(self):
+        previous = inspect_paths(["ONE", "One", "one", "CON.txt"])
+        # The lexicographically first name disappeared. The remaining pair is old.
+        self.assertEqual(new_findings(inspect_paths(["one", "One"]), previous), [])
+        current = inspect_paths(["one", "OnE", "CON.txt", "bad?"])
+        self.assertEqual(
+            new_findings(current, previous),
+            [
+                {"kind": "invalid-character", "path": "bad?"},
+                {"kind": "collision", "path": "one", "other": "OnE"},
+            ],
+        )
+        self.assertTrue(new_findings(inspect_paths(["aux"]), previous))
+
+    def test_base_errors(self):
+        for mode in (["--stdin"], ["--demo"], ["--zip", "ignored.zip"]):
+            result = run(*mode, "--base", "HEAD")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"--base", result.stderr)
 
     def test_windows(self):
         self.assertFalse(inspect_paths(["café", "cafe\u0301"], target="windows"))
@@ -119,3 +155,44 @@ class TestGit(unittest.TestCase):
     def test_bad_revision(self):
         self.assertEqual(run(self.root, "--ref", "unknown").returncode, 2)
         self.assertEqual(run(self.root, "--ref=--help").returncode, 2)
+        for bad in ("missing-branch", "--help", ""):
+            r = run(self.root, "--ref", self.tree, "--base=" + bad, "--json")
+            self.assertEqual(r.returncode, 2)
+            self.assertEqual(r.stdout, b"")
+            self.assertIn(b"--base", r.stderr)
+
+    def test_compare_git_without_checkout(self):
+        result = run(self.root, "--ref", self.tree, "--base", self.tree, "--json")
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, b"[]"))
+        base = self.git("write-tree").strip().decode()
+        r = run(self.root, "--ref", self.tree, "--base", base, "--markdown")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(b"3 new warning(s)", r.stdout)
+        self.assertFalse((self.root / "Note.txt").exists())
+
+    def test_staged_against_unchanged_names(self):
+        self.git(
+            "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base"
+        )
+        # Create a second index spelling even on a case-insensitive host.
+        blob = self.git("rev-parse", "HEAD:staged.txt").strip().decode()
+        self.git(
+            "-c",
+            "core.ignoreCase=false",
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            "100644," + blob + ",STAGED.txt",
+        )
+        child = self.root / "sub"
+        child.mkdir()
+        r = run(child, "--index", "--base", "HEAD", "--json")
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(
+            json.loads(r.stdout),
+            [{"kind": "collision", "path": "staged.txt", "other": "STAGED.txt"}],
+        )
+        r = run(child, "--base", "HEAD")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn(b"0 new warning(s)", r.stdout)
+        self.assertNotIn("STAGED.txt", os.listdir(self.root))

@@ -17,7 +17,9 @@
   ) {
     const prefixLength = prefix ? prefix.replace(/[/\\]+$/u, "").length + 1 : 0;
     const windows = target !== "macos";
-    const seen = new Set(),
+    // Preserve the original spelling for reports, but compare children of
+    // equivalent parent folders together, even several levels down.
+    const canonical = new Map(),
       siblings = new Map(),
       issues = [];
     const report = (kind, path, extra = {}) =>
@@ -44,18 +46,19 @@
         continue;
       }
       let parent = "";
+      let parentKey = "";
       for (const name of parts) {
         const path = parent + name;
         if (archive && files.has(path) && (path !== raw || directories.has(path))) {
           report("file-directory", path);
           files.delete(path);
         }
-        if (!seen.has(path)) {
-          seen.add(path);
-          const key = parent + normalized(name, target);
-          if (siblings.has(key))
-            report("collision", path, { other: siblings.get(key) });
-          else siblings.set(key, path);
+        if (!canonical.has(path)) {
+          const key = parentKey + "/" + normalized(name, target);
+          if (!siblings.has(key)) siblings.set(key, path);
+          const first = siblings.get(key);
+          canonical.set(path, first);
+          if (first !== path) report("collision", path, { other: first });
           if (windows) {
             if (device.test(name)) report("device", path);
             if (invalid.test(name)) report("invalid-character", path);
@@ -69,10 +72,30 @@
             if (units > limit) report("long-path", path, { units, limit });
           }
         }
+        parentKey = canonical.get(path);
         parent = path + "/";
       }
     }
     return issues;
+  }
+  function newFindings(current, baseline) {
+    // Match by both endpoints. A change in which alias sorts first must not
+    // reintroduce an existing collision or conceal a new spelling.
+    const aliases = new Set();
+    const known = new Set();
+    for (const issue of baseline) {
+      if (issue.kind === "collision") {
+        aliases.add(issue.path);
+        aliases.add(issue.other);
+      } else {
+        known.add(issue.kind + ":" + issue.path);
+      }
+    }
+    return current.filter((issue) =>
+      issue.kind === "collision"
+        ? !aliases.has(issue.path) || !aliases.has(issue.other)
+        : !known.has(issue.kind + ":" + issue.path),
+    );
   }
   function parseRepo(input) {
     const pair = input
@@ -108,5 +131,5 @@
       throw Error("encoding");
     return { paths, pair, sha: data.sha };
   }
-  global.PathReef = { inspect, parseRepo, fetchTree };
+  global.PathReef = { inspect, newFindings, parseRepo, fetchTree };
 })(globalThis);

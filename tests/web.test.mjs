@@ -2,7 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "../docs/scan.js";
 
-const { inspect, fetchTree, parseRepo } = globalThis.PathReef;
+const { inspect, newFindings, fetchTree, parseRepo } = globalThis.PathReef;
+
+test("merged parent aliases expose child collisions, including exact leaf names", () => {
+  const names = ["data/raw/log", "Data/Raw/Log", "data/raw/more", "unrelated/raw/log"];
+  assert.deepEqual(inspect(names), [
+    { kind: "collision", path: "data", other: "Data" },
+    { kind: "collision", path: "data/raw", other: "Data/Raw" },
+    { kind: "collision", path: "data/raw/log", other: "Data/Raw/Log" },
+  ]);
+  assert.equal(inspect(["src/a", "SRC/a"]).length, 2);
+  assert.equal(inspect(["Data/raw.csv", "data/report.csv"]).length, 1);
+  const accents = ["café/X", "cafe\u0301/x"];
+  assert.equal(inspect(accents, { target: "macos" }).length, 2);
+  assert.equal(inspect(accents, { target: "windows" }).length, 0);
+});
+
+test("baseline handles changing representatives, filenames and warning types", () => {
+  const previous = inspect(["ONE", "One", "one", "CON.txt"]);
+  assert.deepEqual(newFindings(inspect(["one", "One"]), previous), []);
+  assert.deepEqual(newFindings(inspect(["one", "OnE", "CON.txt", "bad?"]), previous), [
+    { kind: "invalid-character", path: "bad?" },
+    { kind: "collision", path: "one", other: "OnE" },
+  ]);
+  const current = inspect(["CON.txt", "CON.txt"], { archive: true });
+  assert.deepEqual(newFindings(current, previous), [{ kind: "duplicate-entry", path: "CON.txt" }]);
+});
 
 test("ZIP members distinguish duplicate files and implicit or explicit folders", () => {
   const paths = ["x/", "x", "a/b/c", "a", "a/d", "file", "file", "file"];

@@ -279,6 +279,43 @@ footer,
 .meta {
   margin-top: 9px;
   min-height: 20px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.edit-actions {
+  display: flex;
+  margin-left: auto;
+  gap: 16px;
+}
+.edit-actions button {
+  min-height: 26px;
+  white-space: nowrap;
+}
+#comparison {
+  background: #eef8f5;
+  border: 1px solid #cde7df;
+  padding: 11px 14px;
+  border-radius: 10px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+#comparison > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 10px;
+}
+#comparison button {
+  color: var(--sea);
+  font-size: 13px;
+  min-height: 26px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#comparison p {
+  margin-top: 4px;
+  color: #375d5a;
 }
 .meta button {
   font-size: 13px;
@@ -418,6 +455,22 @@ details[aria-disabled="true"] {
 }
 #rows .finding:hover {
   background: #f7faf9;
+}
+.source-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 0 13px 44px;
+}
+.source-lines button {
+  background: #e7f4f0;
+  color: #075f53;
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.source-lines button:hover {
+  background: #d5ede6;
 }
 .kind {
   align-self: start;
@@ -670,6 +723,21 @@ dialog a {
   }
   .tabs button {
     gap: 4px;
+  }
+}
+@media (max-width: 370px) {
+  nav {
+    gap: 8px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 5px;
+  }
+  .github {
+    padding: 6px;
+  }
+  .github svg {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
